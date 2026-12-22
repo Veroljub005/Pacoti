@@ -1,0 +1,39 @@
+@* Zajednički izgled za prijavu, registraciju i potvrdu naloga. *@
+
+<div class="auth">
+    <aside class="auth-slika" aria-hidden="true">
+        <div class="auth-slika-tekst">
+            <p class="auth-moto">Nega po tvom izboru.</p>
+            <p>Tvoj sledeći termin je udaljen nekoliko klikova.</p>
+        </div>
+    </aside>
+
+    <section class="auth-kartica">
+        <h1>@Naslov</h1>
+        @if (!string.IsNullOrEmpty(Podnaslov))
+        {
+            <p class="auth-podnaslov">@Podnaslov</p>
+        }
+
+        @ChildContent
+
+        @if (Podnozje is not null)
+        {
+            <div class="auth-podnozje">@Podnozje</div>
+        }
+    </section>
+</div>
+
+@code {
+    [Parameter, EditorRequired]
+    public string Naslov { get; set; } = string.Empty;
+
+    [Parameter]
+    public string? Podnaslov { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    [Parameter]
+    public RenderFragment? Podnozje { get; set; }
+}

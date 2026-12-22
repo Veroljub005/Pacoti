@@ -1,0 +1,107 @@
+@page "/admin/usluge/{Id:int}/izmeni"
+
+@using KozmetickiSalon.Data
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+
+@attribute [Authorize(Roles = "Administrator")]
+
+@inject ApplicationDbContext Db
+@inject NavigationManager Navigation
+
+<PageTitle>Izmena usluge</PageTitle>
+
+<header class="naslov-strane">
+    <p class="nadnaslov">Administracija · Usluge</p>
+    <h1>Izmena usluge</h1>
+    <p class="naslov-strane-opis">Nova cena važi za buduća zakazivanja i odmah se vidi u cenovniku.</p>
+</header>
+
+@if (uslugaNePostoji)
+{
+    <div class="prazno-stanje">
+        <p class="prazno-stanje-naslov">Usluga ne postoji.</p>
+        <a href="/usluge" class="btn btn-outline-primary">Nazad na cenovnik</a>
+    </div>
+}
+else if (Unos is not null)
+{
+    <EditForm Model="Unos" FormName="izmeni-uslugu" method="post"
+              OnValidSubmit="Sacuvaj" class="forma-kartica">
+        <DataAnnotationsValidator />
+
+        <div class="mb-3">
+            <label for="naziv" class="form-label">Naziv usluge</label>
+            <InputText id="naziv" class="form-control"
+                       @bind-Value="Unos.Naziv" />
+            <ValidationMessage For="() => Unos.Naziv" />
+        </div>
+
+        <div class="mb-3">
+            <label for="cena" class="form-label">Cena (RSD)</label>
+            <InputNumber id="cena" class="form-control" step="0.01"
+                         @bind-Value="Unos.Cena" />
+            <ValidationMessage For="() => Unos.Cena" />
+        </div>
+
+        @if (greska is not null)
+        {
+            <div class="alert alert-danger" role="alert">@greska</div>
+        }
+
+        <div class="forma-akcije">
+            <button type="submit" class="btn btn-primary">Sačuvaj izmene</button>
+            <a href="/usluge" class="btn btn-outline-secondary">Odustani</a>
+        </div>
+    </EditForm>
+}
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    [SupplyParameterFromForm(FormName = "izmeni-uslugu")]
+    private Usluga? Unos { get; set; }
+
+    private bool uslugaNePostoji;
+    private string? greska;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Pri prvom otvaranju popunjavamo formu podacima iz baze.
+        // Posle slanja forme zadržavamo vrednosti koje je korisnik uneo.
+        if (Unos is null)
+        {
+            Unos = await Db.Usluge.AsNoTracking()
+                .SingleOrDefaultAsync(u => u.UslugaId == Id);
+
+            uslugaNePostoji = Unos is null;
+        }
+    }
+
+    private async Task Sacuvaj()
+    {
+        if (Unos is null)
+            return;
+
+        if (decimal.Round(Unos.Cena, 2) != Unos.Cena)
+        {
+            greska = "Cena može imati najviše dve decimale.";
+            return;
+        }
+
+        var usluga = await Db.Usluge.FindAsync(Id);
+
+        if (usluga is null)
+        {
+            uslugaNePostoji = true;
+            return;
+        }
+
+        usluga.Naziv = Unos.Naziv.Trim();
+        usluga.Cena = Unos.Cena;
+
+        await Db.SaveChangesAsync();
+        Navigation.NavigateTo("/usluge");
+    }
+}

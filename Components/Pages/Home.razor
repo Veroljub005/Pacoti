@@ -1,0 +1,100 @@
+﻿@page "/"
+
+@using KozmetickiSalon.Data
+@using Microsoft.EntityFrameworkCore
+
+@inject ApplicationDbContext Db
+
+<PageTitle>Kozmetički salon</PageTitle>
+
+<div class="pocetna">
+    <section class="hero">
+        <div class="hero-slika" aria-hidden="true"></div>
+
+        <div class="hero-unutra">
+            <div class="hero-tekst">
+                <h1>Nega po tvom izboru.</h1>
+                <p class="hero-podnaslov">Izaberi tretman i rezerviši svoj termin.</p>
+
+                <div class="hero-akcije">
+                    <AuthorizeView Roles="Administrator">
+                        <Authorized>
+                            <a href="/admin" class="btn btn-zakazi btn-lg">Administracija</a>
+                        </Authorized>
+                        <NotAuthorized>
+                            <a href="/zakazi" class="btn btn-zakazi btn-lg">Zakaži termin</a>
+                        </NotAuthorized>
+                    </AuthorizeView>
+                    <a href="/usluge" class="hero-link">Pogledaj cenovnik</a>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <section class="koraci" aria-labelledby="kako">
+        <div class="koraci-unutra">
+            <h2 id="kako" class="visually-hidden">Kako funkcioniše zakazivanje</h2>
+            <div class="korak-info">
+                <span class="korak-info-broj">01</span>
+                <h3>Izaberi tretman</h3>
+                <p>Pogledaj cenovnik i izaberi uslugu koja ti odgovara.</p>
+            </div>
+            <div class="korak-info">
+                <span class="korak-info-broj">02</span>
+                <h3>Izaberi termin</h3>
+                <p>Vidiš samo slobodne termine, pa nema čekanja na potvrdu.</p>
+            </div>
+            <div class="korak-info">
+                <span class="korak-info-broj">03</span>
+                <h3>Uživaj</h3>
+                <p>Rezervaciju pratiš na svom nalogu i otkazuješ jednim klikom.</p>
+            </div>
+        </div>
+    </section>
+
+    <section class="pocetna-cenovnik">
+        <div class="pocetna-cenovnik-unutra">
+            <div>
+                <h2>Cenovnik</h2>
+                @if (ukupnoUsluga > usluge.Count)
+                {
+                    <a href="/usluge" class="cenovnik-vise">Pogledaj svih @ukupnoUsluga usluga →</a>
+                }
+            </div>
+
+            @if (usluge.Count == 0)
+            {
+                <p class="cenovnik-prazan">Cenovnik je trenutno prazan.</p>
+            }
+            else
+            {
+                <ul class="cenovnik-lista">
+                    @foreach (var usluga in usluge)
+                    {
+                        <li @key="usluga.UslugaId">
+                            <span>@usluga.Naziv</span>
+                            <span class="cenovnik-cena">@Formatiranje.Cena(usluga.Cena)</span>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    </section>
+</div>
+
+@code {
+    private const int NajvisePrikazanih = 6;
+
+    private List<Usluga> usluge = new();
+    private int ukupnoUsluga;
+
+    protected override async Task OnInitializedAsync()
+    {
+        ukupnoUsluga = await Db.Usluge.CountAsync();
+        usluge = await Db.Usluge
+            .AsNoTracking()
+            .OrderBy(u => u.Naziv)
+            .Take(NajvisePrikazanih)
+            .ToListAsync();
+    }
+}

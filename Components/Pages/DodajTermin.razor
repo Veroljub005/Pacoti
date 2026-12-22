@@ -1,0 +1,100 @@
+@page "/admin/termini/dodaj"
+
+@using System.ComponentModel.DataAnnotations
+@using KozmetickiSalon.Data
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.Data.SqlClient
+@using Microsoft.EntityFrameworkCore
+
+@attribute [Authorize(Roles = "Administrator")]
+
+@inject ApplicationDbContext Db
+@inject NavigationManager Navigation
+
+<PageTitle>Dodaj termin</PageTitle>
+
+<header class="naslov-strane">
+    <p class="nadnaslov">Administracija · Termini</p>
+    <h1>Dodaj termin</h1>
+    <p class="naslov-strane-opis">Novi termin je odmah vidljiv klijentima pri zakazivanju.</p>
+</header>
+
+<EditForm Model="Unos" FormName="dodaj-termin" method="post" OnValidSubmit="Sacuvaj" class="forma-kartica">
+    <DataAnnotationsValidator />
+
+    <div class="mb-3">
+        <label for="datum" class="form-label">Datum</label>
+        <InputDate id="datum" class="form-control" @bind-Value="Unos.Datum" />
+        <ValidationMessage For="() => Unos.Datum" />
+    </div>
+
+    <div class="mb-3">
+        <label for="vreme" class="form-label">Vreme početka</label>
+        <InputDate id="vreme" class="form-control" Type="InputDateType.Time" step="60"
+                   @bind-Value="Unos.VremePocetka" />
+        <ValidationMessage For="() => Unos.VremePocetka" />
+    </div>
+
+    @if (greska is not null)
+    {
+        <div class="alert alert-danger" role="alert">@greska</div>
+    }
+
+    <div class="forma-akcije">
+        <button type="submit" class="btn btn-primary">Sačuvaj termin</button>
+        <a href="/admin/termini" class="btn btn-outline-secondary">Odustani</a>
+    </div>
+</EditForm>
+
+@code {
+    [SupplyParameterFromForm]
+    private UnosTermina Unos { get; set; } = new();
+
+    private string? greska;
+
+    private async Task Sacuvaj()
+    {
+        if (Unos.Datum is not DateOnly datum ||
+            Unos.VremePocetka is not TimeOnly vreme)
+        {
+            return;
+        }
+
+        var termin = new Termin
+        {
+            Datum = datum,
+            VremePocetka = vreme
+        };
+
+        if (!termin.JeUBuducnosti(DateTime.Now))
+        {
+            greska = "Izaberi termin u budućnosti.";
+            return;
+        }
+
+        Db.Termini.Add(termin);
+
+        try
+        {
+            await Db.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex)
+            when (ex.InnerException is SqlException { Number: 2601 or 2627 })
+        {
+            Db.Entry(termin).State = EntityState.Detached;
+            greska = "Termin za taj datum i vreme već postoji.";
+            return;
+        }
+
+        Navigation.NavigateTo("/admin/termini");
+    }
+
+    private sealed class UnosTermina
+    {
+        [Required(ErrorMessage = "Izaberi datum.")]
+        public DateOnly? Datum { get; set; }
+
+        [Required(ErrorMessage = "Izaberi vreme početka.")]
+        public TimeOnly? VremePocetka { get; set; }
+    }
+}

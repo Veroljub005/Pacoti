@@ -1,0 +1,108 @@
+﻿@page "/Account/Manage"
+
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Identity
+@using KozmetickiSalon.Data
+
+@inject UserManager<ApplicationUser> UserManager
+@inject SignInManager<ApplicationUser> SignInManager
+@inject IdentityUserAccessor UserAccessor
+@inject IdentityRedirectManager RedirectManager
+
+<PageTitle>Profil</PageTitle>
+
+<h2 class="nalog-naslov">Profil</h2>
+<p class="nalog-opis">Ovi podaci se prikazuju salonu uz vaša zakazivanja.</p>
+
+<StatusMessage />
+
+<EditForm Model="Input" FormName="profile" OnValidSubmit="OnValidSubmitAsync" method="post" class="nalog-forma">
+    <DataAnnotationsValidator />
+
+    <div class="row g-3 mb-3">
+        <div class="col-sm-6">
+            <label for="Input.Ime" class="form-label">Ime</label>
+            <InputText @bind-Value="Input.Ime" id="Input.Ime" class="form-control" autocomplete="given-name" />
+            <ValidationMessage For="() => Input.Ime" class="text-danger" />
+        </div>
+        <div class="col-sm-6">
+            <label for="Input.Prezime" class="form-label">Prezime</label>
+            <InputText @bind-Value="Input.Prezime" id="Input.Prezime" class="form-control" autocomplete="family-name" />
+            <ValidationMessage For="() => Input.Prezime" class="text-danger" />
+        </div>
+    </div>
+
+    <div class="mb-3">
+        <label for="email" class="form-label">Email</label>
+        <input type="text" value="@email" id="email" class="form-control" disabled />
+        <div class="form-text">Email menjate u delu <a href="Account/Manage/Email">Email adresa</a>.</div>
+    </div>
+
+    <div class="mb-4">
+        <label for="Input.PhoneNumber" class="form-label">Telefon <span class="text-body-secondary fw-normal">(nije obavezno)</span></label>
+        <InputText @bind-Value="Input.PhoneNumber" id="Input.PhoneNumber" class="form-control"
+                   autocomplete="tel" placeholder="npr. 064 123 4567" />
+        <ValidationMessage For="() => Input.PhoneNumber" class="text-danger" />
+    </div>
+
+    <button type="submit" class="btn btn-primary">Sačuvaj izmene</button>
+</EditForm>
+
+@code {
+    private ApplicationUser user = default!;
+    private string? email;
+    private string? phoneNumber;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm]
+    private InputModel Input { get; set; } = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        user = await UserAccessor.GetRequiredUserAsync(HttpContext);
+        email = await UserManager.GetEmailAsync(user);
+        phoneNumber = await UserManager.GetPhoneNumberAsync(user);
+
+        Input.Ime ??= user.Ime;
+        Input.Prezime ??= user.Prezime;
+        Input.PhoneNumber ??= phoneNumber;
+    }
+
+    private async Task OnValidSubmitAsync()
+    {
+        user.Ime = Input.Ime!.Trim();
+        user.Prezime = Input.Prezime!.Trim();
+
+        var telefon = string.IsNullOrWhiteSpace(Input.PhoneNumber) ? null : Input.PhoneNumber.Trim();
+        if (telefon != phoneNumber)
+        {
+            user.PhoneNumber = telefon;
+        }
+
+        var result = await UserManager.UpdateAsync(user);
+        if (!result.Succeeded)
+        {
+            RedirectManager.RedirectToCurrentPageWithStatus("Error: Izmene nisu sačuvane. Pokušajte ponovo.", HttpContext);
+        }
+
+        await SignInManager.RefreshSignInAsync(user);
+        RedirectManager.RedirectToCurrentPageWithStatus("Profil je sačuvan.", HttpContext);
+    }
+
+    private sealed class InputModel
+    {
+        [Required(ErrorMessage = "Unesite ime.")]
+        [StringLength(100, ErrorMessage = "Ime može imati najviše 100 karaktera.")]
+        public string? Ime { get; set; }
+
+        [Required(ErrorMessage = "Unesite prezime.")]
+        [StringLength(100, ErrorMessage = "Prezime može imati najviše 100 karaktera.")]
+        public string? Prezime { get; set; }
+
+        // Prazno polje je dozvoljeno (telefon nije obavezan); RegularExpression ne proverava praznu vrednost.
+        [RegularExpression(@"^\+?[0-9][0-9 ()/-]{5,19}$", ErrorMessage = "Unesite ispravan broj telefona, npr. 064 123 4567.")]
+        public string? PhoneNumber { get; set; }
+    }
+}

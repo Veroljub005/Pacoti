@@ -1,0 +1,108 @@
+@page "/moja-zakazivanja/{Id:int}/otkazi"
+
+@using System.Security.Claims
+@using KozmetickiSalon.Data
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+
+@attribute [Authorize(Roles = "Klijent")]
+
+@inject ApplicationDbContext Db
+@inject ZakazivanjeServis Servis
+@inject NavigationManager Navigation
+
+<PageTitle>Otkazivanje rezervacije</PageTitle>
+
+<header class="naslov-strane">
+    <p class="nadnaslov">Moja zakazivanja</p>
+    <h1>Otkazivanje rezervacije</h1>
+</header>
+
+@if (prikaziFormu)
+{
+    @if (zakazivanje is not null)
+    {
+        <div class="potvrda potvrda-otkazivanje">
+            <div class="potvrda-datum" aria-hidden="true">
+                <span class="potvrda-dan">@zakazivanje.Termin!.Datum.Day</span>
+                <span class="potvrda-mesec">@Formatiranje.KratakMesec(zakazivanje.Termin.Datum)</span>
+            </div>
+            <div>
+                <p class="mb-1">Da li želite da otkažete ovu rezervaciju?</p>
+                <p class="potvrda-naslov">@zakazivanje.Usluga!.Naziv</p>
+                <p class="mb-0">
+                    @Formatiranje.DanIDatum(zakazivanje.Termin.Datum) u
+                    <strong>@Formatiranje.Vreme(zakazivanje.Termin.VremePocetka)</strong>
+                </p>
+            </div>
+        </div>
+    }
+
+    <form method="post" @formname="otkazi-zakazivanje" @onsubmit="Otkazi" class="d-flex flex-wrap gap-2 mt-3">
+        <AntiforgeryToken />
+        <button type="submit" class="btn btn-danger">Otkaži rezervaciju</button>
+        <a href="/moja-zakazivanja" class="btn btn-outline-secondary">Odustani</a>
+    </form>
+}
+else
+{
+    <div class="prazno-stanje">
+        <p class="prazno-stanje-naslov">@greska</p>
+        <a href="/moja-zakazivanja" class="btn btn-outline-primary">Nazad na moja zakazivanja</a>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthState { get; set; }
+
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private Zakazivanje? zakazivanje;
+    private string korisnikId = string.Empty;
+    private string? greska;
+    private bool prikaziFormu;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (AuthState is not null)
+        {
+            var stanje = await AuthState;
+            korisnikId = stanje.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+        }
+
+        // Učitava se samo rezervacija prijavljenog korisnika.
+        zakazivanje = await Db.Zakazivanja
+            .AsNoTracking()
+            .Include(z => z.Usluga)
+            .Include(z => z.Termin)
+            .SingleOrDefaultAsync(z => z.ZakazivanjeId == Id && z.KorisnikId == korisnikId);
+
+        greska = zakazivanje is null
+            ? "Rezervacija ne postoji."
+            : zakazivanje.ProveriOtkazivanje(korisnikId, DateTime.Now);
+
+        // Pri slanju forme ona mora da postoji na stranici; konačnu proveru
+        // (vlasništvo, status, vreme) radi servis i vraća razumljivu poruku.
+        var jeSlanje = HttpContext is not null && HttpMethods.IsPost(HttpContext.Request.Method);
+        prikaziFormu = jeSlanje || greska is null;
+    }
+
+    private async Task Otkazi()
+    {
+        var rezultat = await Servis.OtkaziAsync(korisnikId, Id, DateTime.Now);
+
+        if (!rezultat.Uspeh)
+        {
+            greska = rezultat.Poruka;
+            prikaziFormu = false;
+            return;
+        }
+
+        Navigation.NavigateTo("/moja-zakazivanja?poruka=otkazano");
+    }
+}

@@ -1,0 +1,133 @@
+@page "/admin/zakazivanja"
+
+@using KozmetickiSalon.Data
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+
+@attribute [Authorize(Roles = "Administrator")]
+
+@inject ApplicationDbContext Db
+
+<PageTitle>Sva zakazivanja</PageTitle>
+
+<header class="naslov-strane naslov-strane-sa-akcijom">
+    <div>
+        <p class="nadnaslov">Administracija</p>
+        <h1>Sva zakazivanja</h1>
+        <p class="naslov-strane-opis">Ukupno: @ukupno · aktivnih: @aktivnih</p>
+    </div>
+    <a href="/admin" class="btn btn-outline-secondary">Nazad na pregled</a>
+</header>
+
+<form method="get" action="/admin/zakazivanja" class="filteri" role="search">
+    <div class="pretraga">
+        <label for="q" class="visually-hidden">Pretraga po klijentu ili usluzi</label>
+        <input id="q" name="q" value="@Pretraga" type="search" class="form-control"
+               placeholder="Klijent, email ili usluga" />
+    </div>
+    <label for="status" class="visually-hidden">Status</label>
+    <select id="status" name="status" class="form-select filter-izbor">
+        <option value="" selected="@(string.IsNullOrEmpty(Status))">Svi statusi</option>
+        <option value="aktivno" selected="@(Status == "aktivno")">Aktivno</option>
+        <option value="otkazano" selected="@(Status == "otkazano")">Otkazano</option>
+    </select>
+    <button type="submit" class="btn btn-primary">Primeni</button>
+    @if (ImaFiltera)
+    {
+        <a href="/admin/zakazivanja" class="btn btn-link">Poništi</a>
+    }
+</form>
+
+@if (zakazivanja.Count == 0)
+{
+    <div class="prazno-stanje">
+        <p class="prazno-stanje-naslov">@(ImaFiltera ? "Nema zakazivanja za izabrane filtere." : "Još nema zakazivanja.")</p>
+        <p>@(ImaFiltera ? "Pokušajte sa drugačijom pretragom." : "Ovde će se pojaviti rezervacije čim ih klijenti naprave.")</p>
+    </div>
+}
+else
+{
+    <div class="tabela-okvir">
+        <div class="table-responsive">
+            <table class="table align-middle">
+                <thead>
+                    <tr>
+                        <th scope="col">Klijent</th>
+                        <th scope="col">Usluga</th>
+                        <th scope="col">Termin</th>
+                        <th scope="col">Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var z in zakazivanja)
+                    {
+                        <tr @key="z.ZakazivanjeId">
+                            <td>
+                                <span class="fw-semibold">@z.Korisnik!.Ime @z.Korisnik.Prezime</span>
+                                <div class="small text-body-secondary">@z.Korisnik.Email</div>
+                            </td>
+                            <td>@z.Usluga!.Naziv</td>
+                            <td class="text-nowrap">
+                                @z.Termin!.Datum.ToString("dd.MM.yyyy.")
+                                <span class="text-body-secondary">u</span>
+                                @Formatiranje.Vreme(z.Termin.VremePocetka)
+                            </td>
+                            <td><StatusZakazivanjaOznaka Status="z.Status" /></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "q")]
+    private string? Pretraga { get; set; }
+
+    [SupplyParameterFromQuery(Name = "status")]
+    private string? Status { get; set; }
+
+    private bool ImaFiltera => !string.IsNullOrWhiteSpace(Pretraga) || !string.IsNullOrEmpty(Status);
+
+    private List<Zakazivanje> zakazivanja = new();
+    private int ukupno;
+    private int aktivnih;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        ukupno = await Db.Zakazivanja.CountAsync();
+        aktivnih = await Db.Zakazivanja.CountAsync(z => z.Status == StatusZakazivanja.Aktivno);
+
+        var upit = Db.Zakazivanja
+            .AsNoTracking()
+            .Include(z => z.Korisnik)
+            .Include(z => z.Usluga)
+            .Include(z => z.Termin)
+            .AsQueryable();
+
+        var pojam = Pretraga?.Trim();
+        if (!string.IsNullOrEmpty(pojam))
+        {
+            upit = upit.Where(z =>
+                (z.Korisnik!.Ime + " " + z.Korisnik.Prezime).Contains(pojam) ||
+                z.Korisnik.Email!.Contains(pojam) ||
+                z.Usluga!.Naziv.Contains(pojam));
+        }
+
+        if (Status == "aktivno")
+        {
+            upit = upit.Where(z => z.Status == StatusZakazivanja.Aktivno);
+        }
+        else if (Status == "otkazano")
+        {
+            upit = upit.Where(z => z.Status == StatusZakazivanja.Otkazano);
+        }
+
+        zakazivanja = await upit
+            .OrderBy(z => z.Termin!.Datum)
+            .ThenBy(z => z.Termin!.VremePocetka)
+            .ThenBy(z => z.ZakazivanjeId)
+            .ToListAsync();
+    }
+}

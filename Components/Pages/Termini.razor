@@ -1,0 +1,114 @@
+@page "/admin/termini"
+
+@using KozmetickiSalon.Data
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+
+@attribute [Authorize(Roles = "Administrator")]
+
+@inject ApplicationDbContext Db
+
+<PageTitle>Termini</PageTitle>
+
+<header class="naslov-strane naslov-strane-sa-akcijom">
+    <div>
+        <p class="nadnaslov">Administracija</p>
+        <h1>Raspored termina</h1>
+        <p class="naslov-strane-opis">
+            Slobodnih: <strong>@termini.Count(t => t.Klijent is null)</strong> ·
+            zauzetih: <strong>@termini.Count(t => t.Klijent is not null)</strong>
+        </p>
+    </div>
+    <a href="/admin/termini/dodaj" class="btn btn-primary">+ Dodaj termin</a>
+</header>
+
+<div class="alatna-traka">
+    <nav class="segmenti" aria-label="Prikaz termina">
+        <a href="/admin/termini" class="@(PrikaziSve ? "" : "aktivan")">Predstojeći</a>
+        <a href="/admin/termini?prikaz=svi" class="@(PrikaziSve ? "aktivan" : "")">Svi, uključujući prošle</a>
+    </nav>
+    <div class="legenda" aria-hidden="true">
+        <span><i class="legenda-tacka"></i> slobodan</span>
+        <span><i class="legenda-tacka zauzet"></i> zauzet</span>
+    </div>
+</div>
+
+@if (termini.Count == 0)
+{
+    <div class="prazno-stanje">
+        <p class="prazno-stanje-naslov">@(PrikaziSve ? "Još nema unetih termina." : "Nema predstojećih termina.")</p>
+        <p>Dodajte nove termine da bi klijenti mogli da zakazuju.</p>
+        <a href="/admin/termini/dodaj" class="btn btn-primary">Dodaj termin</a>
+    </div>
+}
+else
+{
+    <div class="dani">
+        @foreach (var dan in termini.GroupBy(t => t.Datum))
+        {
+            <section class="dan @(dan.Key < danas ? "dan-prosao" : "")" @key="dan.Key">
+                <h2 class="dan-naslov">
+                    <span class="dan-broj">@dan.Key.Day</span>
+                    <span>
+                        <span class="dan-ime">@dan.Key.ToString("dddd", Formatiranje.Srpski)</span>
+                        <span class="dan-mesec">@dan.Key.ToString("d. MMMM yyyy.", Formatiranje.Srpski)</span>
+                    </span>
+                </h2>
+                <ul class="vremena">
+                    @foreach (var t in dan)
+                    {
+                        <li class="vreme-oznaka @(t.Klijent is null ? "" : "zauzet")" @key="t.TerminId"
+                            title="@(t.Klijent is null ? "Slobodan termin" : $"{t.Klijent} · {t.Usluga}")">
+                            @Formatiranje.Vreme(t.VremePocetka)
+                            @if (t.Klijent is not null)
+                            {
+                                <span class="visually-hidden">zauzet: @t.Klijent, @t.Usluga</span>
+                            }
+                        </li>
+                    }
+                </ul>
+            </section>
+        }
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "prikaz")]
+    private string? Prikaz { get; set; }
+
+    private bool PrikaziSve => Prikaz == "svi";
+
+    private List<TerminPregled> termini = new();
+    private DateOnly danas;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        danas = DateOnly.FromDateTime(DateTime.Now);
+
+        var upit = Db.Termini.AsNoTracking();
+        if (!PrikaziSve)
+        {
+            upit = upit.Where(t => t.Datum >= danas);
+        }
+
+        termini = await upit
+            .OrderBy(t => t.Datum)
+            .ThenBy(t => t.VremePocetka)
+            .Select(t => new TerminPregled(
+                t.TerminId,
+                t.Datum,
+                t.VremePocetka,
+                Db.Zakazivanja
+                    .Where(z => z.TerminId == t.TerminId && z.Status == StatusZakazivanja.Aktivno)
+                    .Select(z => z.Korisnik!.Ime + " " + z.Korisnik.Prezime)
+                    .FirstOrDefault(),
+                Db.Zakazivanja
+                    .Where(z => z.TerminId == t.TerminId && z.Status == StatusZakazivanja.Aktivno)
+                    .Select(z => z.Usluga!.Naziv)
+                    .FirstOrDefault()))
+            .ToListAsync();
+    }
+
+    private sealed record TerminPregled(
+        int TerminId, DateOnly Datum, TimeOnly VremePocetka, string? Klijent, string? Usluga);
+}

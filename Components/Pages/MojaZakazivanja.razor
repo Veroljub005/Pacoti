@@ -1,0 +1,149 @@
+@page "/moja-zakazivanja"
+
+@using System.Security.Claims
+@using KozmetickiSalon.Data
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+
+@attribute [Authorize(Roles = "Klijent")]
+
+@inject ApplicationDbContext Db
+
+<PageTitle>Moja zakazivanja</PageTitle>
+
+<header class="naslov-strane naslov-strane-sa-akcijom">
+    <div>
+        <p class="nadnaslov">Moj nalog</p>
+        <h1>Moja zakazivanja</h1>
+    </div>
+    <a href="/zakazi" class="btn btn-zakazi">+ Zakaži novi termin</a>
+</header>
+
+@if (Poruka == "zakazano")
+{
+    <div class="alert alert-success" role="status">Termin je uspešno zakazan. Vidimo se!</div>
+}
+else if (Poruka == "otkazano")
+{
+    <div class="alert alert-success" role="status">Rezervacija je otkazana, a termin je ponovo slobodan.</div>
+}
+
+<section class="sekcija" aria-labelledby="predstojeci">
+    <h2 id="predstojeci" class="sekcija-naslov">Predstojeći termini</h2>
+
+    @if (predstojeca.Count == 0)
+    {
+        <div class="prazno-stanje">
+            <p class="prazno-stanje-naslov">Nemate zakazanih termina.</p>
+            <p>Izaberite tretman i rezervišite termin koji vam odgovara.</p>
+            <a href="/zakazi" class="btn btn-zakazi">Zakaži termin</a>
+        </div>
+    }
+    else
+    {
+        <div class="rezervacije">
+            @foreach (var z in predstojeca)
+            {
+                <article class="rezervacija" @key="z.ZakazivanjeId">
+                    <div class="rezervacija-datum" aria-hidden="true">
+                        <span class="rezervacija-dan">@z.Termin!.Datum.Day</span>
+                        <span class="rezervacija-mesec">@Formatiranje.KratakMesec(z.Termin.Datum)</span>
+                    </div>
+                    <div class="rezervacija-info">
+                        <h3>@z.Usluga!.Naziv</h3>
+                        <p>
+                            @Formatiranje.DanIDatum(z.Termin.Datum) u
+                            <strong>@Formatiranje.Vreme(z.Termin.VremePocetka)</strong>
+                            · @Formatiranje.Cena(z.Usluga.Cena)
+                        </p>
+                    </div>
+                    <div class="rezervacija-akcije">
+                        <StatusZakazivanjaOznaka Status="z.Status" />
+                        <a href="@($"/moja-zakazivanja/{z.ZakazivanjeId}/otkazi")"
+                           class="btn btn-sm btn-outline-danger">Otkaži</a>
+                    </div>
+                </article>
+            }
+        </div>
+    }
+</section>
+
+@if (istorija.Count > 0)
+{
+    <section class="sekcija" aria-labelledby="istorija">
+        <h2 id="istorija" class="sekcija-naslov">Istorija</h2>
+        <div class="tabela-okvir table-responsive">
+            <table class="table align-middle">
+                <thead>
+                    <tr>
+                        <th scope="col">Usluga</th>
+                        <th scope="col">Datum</th>
+                        <th scope="col">Vreme</th>
+                        <th scope="col">Status</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var z in istorija)
+                    {
+                        <tr @key="z.ZakazivanjeId">
+                            <td>@z.Usluga!.Naziv</td>
+                            <td>@z.Termin!.Datum.ToString("dd.MM.yyyy.")</td>
+                            <td>@Formatiranje.Vreme(z.Termin.VremePocetka)</td>
+                            <td>
+                                @if (z.Status == StatusZakazivanja.Aktivno)
+                                {
+                                    <span class="badge status-proslo">Prošlo</span>
+                                }
+                                else
+                                {
+                                    <StatusZakazivanjaOznaka Status="z.Status" />
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    </section>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "poruka")]
+    private string? Poruka { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthState { get; set; }
+
+    private List<Zakazivanje> predstojeca = new();
+    private List<Zakazivanje> istorija = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        var sada = DateTime.Now;
+        var korisnikId = string.Empty;
+
+        if (AuthState is not null)
+        {
+            var stanje = await AuthState;
+            korisnikId = stanje.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+        }
+
+        var sva = await Db.Zakazivanja
+            .AsNoTracking()
+            .Include(z => z.Usluga)
+            .Include(z => z.Termin)
+            .Where(z => z.KorisnikId == korisnikId)
+            .ToListAsync();
+
+        // Predstojeći su oni koje klijent još može da otkaže; sve ostalo je istorija.
+        predstojeca = sva
+            .Where(z => z.ProveriOtkazivanje(korisnikId, sada) is null)
+            .OrderBy(z => z.Termin!.Datum).ThenBy(z => z.Termin!.VremePocetka)
+            .ToList();
+
+        istorija = sva
+            .Except(predstojeca)
+            .OrderByDescending(z => z.Termin!.Datum).ThenByDescending(z => z.Termin!.VremePocetka)
+            .ToList();
+    }
+}

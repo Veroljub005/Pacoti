@@ -1,0 +1,17 @@
+﻿@inherits LayoutComponentBase
+@layout KozmetickiSalon.Components.Layout.MainLayout
+
+<header class="naslov-strane">
+    <p class="nadnaslov">Moj nalog</p>
+    <h1>Podešavanja naloga</h1>
+    <p class="naslov-strane-opis">Upravljajte ličnim podacima, email adresom i lozinkom.</p>
+</header>
+
+<div class="nalog">
+    <aside class="nalog-meni">
+        <ManageNavMenu />
+    </aside>
+    <section class="nalog-sadrzaj">
+        @Body
+    </section>
+</div>

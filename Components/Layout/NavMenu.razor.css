@@ -1,0 +1,135 @@
+.zaglavlje {
+    background-color: var(--salon-zelena);
+    color: var(--salon-krem);
+}
+
+.zaglavlje-unutra {
+    max-width: 1140px;
+    margin: 0 auto;
+    padding: 0.9rem 1.25rem;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1.5rem;
+}
+
+.brend {
+    font-family: var(--salon-serif);
+    font-size: 1.75rem;
+    font-weight: 700;
+    color: var(--salon-krem);
+    text-decoration: none;
+    margin-right: auto;
+}
+
+    .brend:hover {
+        color: #fff;
+    }
+
+.glavni-meni {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 1.75rem;
+}
+
+    .glavni-meni ::deep .nav-link {
+        font-family: var(--salon-serif);
+        font-size: 1.1rem;
+        color: var(--salon-krem);
+        padding: 0.35rem 0;
+        border-bottom: 3px solid transparent;
+        text-decoration: none;
+    }
+
+        .glavni-meni ::deep .nav-link:hover {
+            color: #fff;
+            border-bottom-color: rgba(243, 234, 211, 0.4);
+        }
+
+        .glavni-meni ::deep .nav-link.active {
+            color: #fff;
+            border-bottom-color: var(--salon-ljubicasta);
+        }
+
+    .glavni-meni ::deep .nav-korisnik {
+        font-family: inherit;
+        font-size: 0.95rem;
+        opacity: 0.9;
+    }
+
+.nav-forma {
+    margin: 0;
+}
+
+.dugme-obrub {
+    display: inline-block;
+    font-family: var(--salon-serif);
+    font-size: 1.05rem;
+    color: var(--salon-krem);
+    background: transparent;
+    border: 1.5px solid var(--salon-krem);
+    border-radius: 0.5rem;
+    padding: 0.35rem 1.4rem;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+    .dugme-obrub:hover {
+        background-color: var(--salon-krem);
+        color: var(--salon-zelena);
+    }
+
+    .dugme-obrub:focus-visible {
+        outline: 3px solid var(--salon-ljubicasta);
+        outline-offset: 2px;
+    }
+
+.meni-prekidac {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+}
+
+.meni-dugme {
+    display: none;
+    width: 2.75rem;
+    height: 2.5rem;
+    margin: 0;
+    border: 1px solid rgba(243, 234, 211, 0.5);
+    border-radius: 0.4rem;
+    cursor: pointer;
+    background: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 30 30'%3e%3cpath stroke='%23F3EAD3' stroke-linecap='round' stroke-width='2' d='M5 8h20M5 15h20M5 22h20'/%3e%3c/svg%3e") no-repeat center/1.6rem;
+}
+
+.meni-prekidac:focus-visible + .meni-dugme {
+    outline: 3px solid var(--salon-ljubicasta);
+    outline-offset: 2px;
+}
+
+@media (max-width: 767.98px) {
+    .brend {
+        font-size: 1.4rem;
+    }
+
+    .meni-dugme {
+        display: block;
+    }
+
+    .glavni-meni {
+        display: none;
+        width: 100%;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 0.25rem;
+        padding: 0.5rem 0 0.75rem;
+    }
+
+    .meni-prekidac:checked ~ .glavni-meni {
+        display: flex;
+    }
+
+    .nav-forma, .glavni-meni > .dugme-obrub {
+        margin-top: 0.5rem;
+    }
+}

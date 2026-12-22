@@ -1,0 +1,68 @@
+@page "/admin"
+@using KozmetickiSalon.Data
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@attribute [Authorize(Roles = "Administrator")]
+
+@inject ApplicationDbContext Db
+
+<PageTitle>Administracija</PageTitle>
+
+<header class="naslov-strane">
+    <p class="nadnaslov">Administracija</p>
+    <h1>Pregled salona</h1>
+    <p class="naslov-strane-opis">Brz pregled zakazivanja, termina i ponude.</p>
+</header>
+
+<div class="statistika">
+    <a href="/admin/zakazivanja" class="stat-kartica">
+        <span class="stat-broj">@aktivnaBuduca</span>
+        <span class="stat-opis">predstojećih zakazivanja</span>
+    </a>
+    <a href="/admin/termini" class="stat-kartica">
+        <span class="stat-broj">@slobodniTermini</span>
+        <span class="stat-opis">slobodnih budućih termina</span>
+    </a>
+    <a href="/usluge" class="stat-kartica">
+        <span class="stat-broj">@brojUsluga</span>
+        <span class="stat-opis">usluga u cenovniku</span>
+    </a>
+</div>
+
+<div class="admin-plocice">
+    <a href="/admin/zakazivanja" class="admin-plocica">
+        <h2>Sva zakazivanja</h2>
+        <p>Pregled svih rezervacija klijenata sa statusom.</p>
+    </a>
+    <a href="/admin/termini" class="admin-plocica">
+        <h2>Termini</h2>
+        <p>Raspored i dodavanje novih termina.</p>
+    </a>
+    <a href="/usluge" class="admin-plocica">
+        <h2>Usluge</h2>
+        <p>Dodavanje, izmena i brisanje usluga u cenovniku.</p>
+    </a>
+</div>
+
+@code {
+    private int aktivnaBuduca;
+    private int slobodniTermini;
+    private int brojUsluga;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var sada = DateTime.Now;
+        var danas = DateOnly.FromDateTime(sada);
+        var vreme = TimeOnly.FromDateTime(sada);
+
+        aktivnaBuduca = await Db.Zakazivanja.CountAsync(z =>
+            z.Status == StatusZakazivanja.Aktivno &&
+            (z.Termin!.Datum > danas || (z.Termin.Datum == danas && z.Termin.VremePocetka > vreme)));
+
+        slobodniTermini = await Db.Termini.CountAsync(t =>
+            (t.Datum > danas || (t.Datum == danas && t.VremePocetka > vreme)) &&
+            !Db.Zakazivanja.Any(z => z.TerminId == t.TerminId && z.Status == StatusZakazivanja.Aktivno));
+
+        brojUsluga = await Db.Usluge.CountAsync();
+    }
+}

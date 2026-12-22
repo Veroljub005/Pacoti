@@ -1,0 +1,122 @@
+﻿@page "/Account/Login"
+
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Authentication
+@using Microsoft.AspNetCore.Identity
+@using KozmetickiSalon.Data
+
+@inject SignInManager<ApplicationUser> SignInManager
+@inject ILogger<Login> Logger
+@inject NavigationManager NavigationManager
+@inject IdentityRedirectManager RedirectManager
+
+<PageTitle>Prijava</PageTitle>
+
+<AuthOkvir Naslov="Dobro došli nazad" Podnaslov="Prijavite se da biste zakazali ili pregledali svoje termine.">
+    <ChildContent>
+        <StatusMessage Message="@errorMessage" />
+
+        <EditForm Model="Input" method="post" OnValidSubmit="LoginUser" FormName="login" class="auth-forma">
+            <DataAnnotationsValidator />
+
+            <div class="mb-3">
+                <label for="Input.Email" class="form-label">Email</label>
+                <InputText @bind-Value="Input.Email" id="Input.Email" class="form-control form-control-lg"
+                           autocomplete="username" aria-required="true" placeholder="ime@primer.rs" />
+                <ValidationMessage For="() => Input.Email" class="text-danger" />
+            </div>
+
+            <div class="mb-3">
+                <label for="Input.Password" class="form-label">Lozinka</label>
+                <InputText type="password" @bind-Value="Input.Password" id="Input.Password"
+                           class="form-control form-control-lg" autocomplete="current-password"
+                           aria-required="true" placeholder="Vaša lozinka" />
+                <ValidationMessage For="() => Input.Password" class="text-danger" />
+            </div>
+
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4">
+                <div class="form-check">
+                    <InputCheckbox @bind-Value="Input.RememberMe" id="Input.RememberMe"
+                                   class="darker-border-checkbox form-check-input" />
+                    <label class="form-check-label" for="Input.RememberMe">Zapamti me</label>
+                </div>
+                <a href="Account/ForgotPassword" class="auth-sporedni-link">Zaboravili ste lozinku?</a>
+            </div>
+
+            <button type="submit" class="w-100 btn btn-lg btn-primary">Prijavi se</button>
+        </EditForm>
+    </ChildContent>
+
+    <Podnozje>
+        <p class="mb-1">
+            Nemate nalog?
+            <a href="@(NavigationManager.GetUriWithQueryParameters("Account/Register", new Dictionary<string, object?> { ["ReturnUrl"] = ReturnUrl }))">Registrujte se</a>
+        </p>
+        <p class="mb-0 small">
+            <a href="Account/ResendEmailConfirmation" class="auth-sporedni-link">Niste dobili mejl za potvrdu naloga?</a>
+        </p>
+    </Podnozje>
+</AuthOkvir>
+
+@code {
+    private string? errorMessage;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm]
+    private InputModel Input { get; set; } = new();
+
+    [SupplyParameterFromQuery]
+    private string? ReturnUrl { get; set; }
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (HttpMethods.IsGet(HttpContext.Request.Method))
+        {
+            // Clear the existing external cookie to ensure a clean login process
+            await HttpContext.SignOutAsync(IdentityConstants.ExternalScheme);
+        }
+    }
+
+    public async Task LoginUser()
+    {
+        // This doesn't count login failures towards account lockout
+        // To enable password failures to trigger account lockout, set lockoutOnFailure: true
+        var result = await SignInManager.PasswordSignInAsync(Input.Email, Input.Password, Input.RememberMe, lockoutOnFailure: false);
+        if (result.Succeeded)
+        {
+            Logger.LogInformation("User logged in.");
+            RedirectManager.RedirectTo(ReturnUrl);
+        }
+        else if (result.RequiresTwoFactor)
+        {
+            RedirectManager.RedirectTo(
+                "Account/LoginWith2fa",
+                new() { ["returnUrl"] = ReturnUrl, ["rememberMe"] = Input.RememberMe });
+        }
+        else if (result.IsLockedOut)
+        {
+            Logger.LogWarning("User account locked out.");
+            RedirectManager.RedirectTo("Account/Lockout");
+        }
+        else
+        {
+            errorMessage = "Error: Pogrešan email ili lozinka, ili nalog još nije potvrđen.";
+        }
+    }
+
+    private sealed class InputModel
+    {
+        [Required(ErrorMessage = "Unesite email.")]
+        [EmailAddress(ErrorMessage = "Unesite ispravnu email adresu.")]
+        public string Email { get; set; } = "";
+
+        [Required(ErrorMessage = "Unesite lozinku.")]
+        [DataType(DataType.Password)]
+        public string Password { get; set; } = "";
+
+        [Display(Name = "Zapamti me?")]
+        public bool RememberMe { get; set; }
+    }
+}

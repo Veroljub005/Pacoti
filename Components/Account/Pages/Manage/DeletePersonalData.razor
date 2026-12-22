@@ -1,0 +1,86 @@
+﻿@page "/Account/Manage/DeletePersonalData"
+
+@using System.ComponentModel.DataAnnotations
+@using Microsoft.AspNetCore.Identity
+@using KozmetickiSalon.Data
+
+@inject UserManager<ApplicationUser> UserManager
+@inject SignInManager<ApplicationUser> SignInManager
+@inject IdentityUserAccessor UserAccessor
+@inject IdentityRedirectManager RedirectManager
+@inject ILogger<DeletePersonalData> Logger
+
+<PageTitle>Brisanje naloga</PageTitle>
+
+<h2 class="nalog-naslov">Brisanje naloga</h2>
+
+<StatusMessage Message="@message" />
+
+<div class="alert alert-warning" role="alert">
+    <strong>Ovo ne može da se poništi.</strong> Nalog, lični podaci i istorija zakazivanja biće trajno
+    obrisani, a vaši budući termini postaće slobodni za druge klijente.
+</div>
+
+<EditForm Model="Input" FormName="delete-user" OnValidSubmit="OnValidSubmitAsync" method="post" class="nalog-forma">
+    <DataAnnotationsValidator />
+    @if (requirePassword)
+    {
+        <div class="mb-4">
+            <label for="Input.Password" class="form-label">Za potvrdu unesite lozinku</label>
+            <InputText type="password" @bind-Value="Input.Password" id="Input.Password" class="form-control"
+                       autocomplete="current-password" aria-required="true" />
+            <ValidationMessage For="() => Input.Password" class="text-danger" />
+        </div>
+    }
+    <div class="d-flex flex-wrap gap-2">
+        <button class="btn btn-danger" type="submit">Trajno obriši nalog</button>
+        <a href="Account/Manage/PersonalData" class="btn btn-outline-secondary">Odustani</a>
+    </div>
+</EditForm>
+
+@code {
+    private string? message;
+    private ApplicationUser user = default!;
+    private bool requirePassword;
+
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    [SupplyParameterFromForm]
+    private InputModel Input { get; set; } = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        Input ??= new();
+        user = await UserAccessor.GetRequiredUserAsync(HttpContext);
+        requirePassword = await UserManager.HasPasswordAsync(user);
+    }
+
+    private async Task OnValidSubmitAsync()
+    {
+        if (requirePassword && !await UserManager.CheckPasswordAsync(user, Input.Password))
+        {
+            message = "Error: Lozinka nije ispravna.";
+            return;
+        }
+
+        var result = await UserManager.DeleteAsync(user);
+        if (!result.Succeeded)
+        {
+            throw new InvalidOperationException("Unexpected error occurred deleting user.");
+        }
+
+        await SignInManager.SignOutAsync();
+
+        var userId = await UserManager.GetUserIdAsync(user);
+        Logger.LogInformation("User with ID '{UserId}' deleted themselves.", userId);
+
+        RedirectManager.RedirectToCurrentPage();
+    }
+
+    private sealed class InputModel
+    {
+        [DataType(DataType.Password)]
+        public string Password { get; set; } = "";
+    }
+}

@@ -1,0 +1,72 @@
+@page "/admin/usluge/dodaj"
+
+@using KozmetickiSalon.Data
+@using Microsoft.AspNetCore.Authorization
+@attribute [Authorize(Roles = "Administrator")]
+
+@inject ApplicationDbContext Db
+@inject NavigationManager Navigacija
+
+<PageTitle>Dodaj uslugu</PageTitle>
+
+<header class="naslov-strane">
+    <p class="nadnaslov">Administracija · Usluge</p>
+    <h1>Dodaj uslugu</h1>
+    <p class="naslov-strane-opis">Usluga se odmah pojavljuje u cenovniku i pri zakazivanju.</p>
+</header>
+
+<EditForm Model="Unos" method="post" FormName="dodaj-uslugu"
+          OnValidSubmit="Sacuvaj" class="forma-kartica">
+    <DataAnnotationsValidator />
+
+    <div class="mb-3">
+        <label for="naziv" class="form-label">Naziv usluge</label>
+        <InputText id="naziv" class="form-control" maxlength="100"
+                   @bind-Value="Unos.Naziv" />
+        <ValidationMessage For="() => Unos.Naziv" class="text-danger" />
+    </div>
+
+    <div class="mb-3">
+        <label for="cena" class="form-label">Cena (RSD)</label>
+        <InputNumber id="cena" class="form-control" min="0.01" step="0.01"
+                     @bind-Value="Unos.Cena" />
+        <ValidationMessage For="() => Unos.Cena" class="text-danger" />
+    </div>
+
+    @if (greska is not null)
+    {
+        <div class="alert alert-danger" role="alert">@greska</div>
+    }
+
+    <div class="forma-akcije">
+        <button type="submit" class="btn btn-primary">Sačuvaj uslugu</button>
+        <a href="/usluge" class="btn btn-outline-secondary">Odustani</a>
+    </div>
+</EditForm>
+
+@code {
+    [SupplyParameterFromForm]
+    private Usluga Unos { get; set; } = new();
+
+    private string? greska;
+
+    private async Task Sacuvaj()
+    {
+        if (decimal.Round(Unos.Cena, 2) != Unos.Cena)
+        {
+            greska = "Cena može imati najviše dve decimale.";
+            return;
+        }
+
+        var usluga = new Usluga
+        {
+            Naziv = Unos.Naziv.Trim(),
+            Cena = Unos.Cena
+        };
+
+        Db.Usluge.Add(usluga);
+        await Db.SaveChangesAsync();
+
+        Navigacija.NavigateTo("/usluge");
+    }
+}

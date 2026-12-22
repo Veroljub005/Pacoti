@@ -1,0 +1,67 @@
+﻿@implements IDisposable
+
+@inject NavigationManager NavigationManager
+
+<header class="zaglavlje">
+    <div class="zaglavlje-unutra">
+        <a class="brend" href="">Kozmetički salon</a>
+
+        <input type="checkbox" id="meni-prekidac" class="meni-prekidac" />
+        <label for="meni-prekidac" class="meni-dugme" title="Meni">
+            <span class="visually-hidden">Otvori meni</span>
+        </label>
+
+        <nav class="glavni-meni" aria-label="Glavni meni"
+             onclick="document.getElementById('meni-prekidac').checked = false">
+            <NavLink class="nav-link" href="" Match="NavLinkMatch.All">Početna</NavLink>
+            <NavLink class="nav-link" href="usluge">Usluge</NavLink>
+
+            <AuthorizeView Roles="Klijent">
+                <NavLink class="nav-link" href="zakazi">Zakaži termin</NavLink>
+                <NavLink class="nav-link" href="moja-zakazivanja">Moja zakazivanja</NavLink>
+            </AuthorizeView>
+
+            <AuthorizeView Roles="Administrator">
+                <NavLink class="nav-link" href="admin">Administracija</NavLink>
+            </AuthorizeView>
+
+            <AuthorizeView>
+                <Authorized>
+                    <NavLink class="nav-link" href="Account/Manage" title="@context.User.Identity?.Name">
+                        Moj nalog
+                    </NavLink>
+                    <form action="Account/Logout" method="post" class="nav-forma">
+                        <AntiforgeryToken />
+                        <input type="hidden" name="ReturnUrl" value="@currentUrl" />
+                        <button type="submit" class="dugme-obrub">Odjava</button>
+                    </form>
+                </Authorized>
+                <NotAuthorized>
+                    <NavLink class="nav-link" href="Account/Register">Registracija</NavLink>
+                    <a class="dugme-obrub" href="Account/Login">Prijava</a>
+                </NotAuthorized>
+            </AuthorizeView>
+        </nav>
+    </div>
+</header>
+
+@code {
+    private string? currentUrl;
+
+    protected override void OnInitialized()
+    {
+        currentUrl = NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
+        NavigationManager.LocationChanged += OnLocationChanged;
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        currentUrl = NavigationManager.ToBaseRelativePath(e.Location);
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        NavigationManager.LocationChanged -= OnLocationChanged;
+    }
+}

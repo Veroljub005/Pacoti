@@ -1,0 +1,28 @@
+﻿@page "/Error"
+@using System.Diagnostics
+
+<PageTitle>Greška</PageTitle>
+
+<div class="poruka-strana">
+    <p class="poruka-strana-kod">Ups</p>
+    <h1>Nešto nije u redu</h1>
+    <p>Došlo je do neočekivane greške. Pokušajte ponovo, a ako se ponovi, obratite se salonu.</p>
+
+    @if (ShowRequestId)
+    {
+        <p class="small text-body-secondary">Oznaka zahteva: <code>@RequestId</code></p>
+    }
+
+    <a href="/" class="btn btn-primary">Na početnu</a>
+</div>
+
+@code{
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private string? RequestId { get; set; }
+    private bool ShowRequestId => !string.IsNullOrEmpty(RequestId);
+
+    protected override void OnInitialized() =>
+        RequestId = Activity.Current?.Id ?? HttpContext?.TraceIdentifier;
+}

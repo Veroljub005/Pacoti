@@ -1,0 +1,39 @@
+﻿@page "/Account/Manage/PersonalData"
+
+@inject IdentityUserAccessor UserAccessor
+
+<PageTitle>Moji podaci</PageTitle>
+
+<StatusMessage />
+
+<h2 class="nalog-naslov">Moji podaci</h2>
+<p class="nalog-opis">Podatke koje ste nam dali možete u svakom trenutku da preuzmete ili trajno obrišete.</p>
+
+<div class="nalog-blok">
+    <div>
+        <h3 class="nalog-blok-naslov">Preuzmi podatke</h3>
+        <p class="mb-0">Dobićete JSON fajl sa podacima vašeg naloga.</p>
+    </div>
+    <form action="Account/Manage/DownloadPersonalData" method="post">
+        <AntiforgeryToken />
+        <button class="btn btn-outline-primary" type="submit">Preuzmi</button>
+    </form>
+</div>
+
+<div class="nalog-blok nalog-blok-opasno">
+    <div>
+        <h3 class="nalog-blok-naslov">Obriši nalog</h3>
+        <p class="mb-0">Brisanjem se trajno uklanjaju nalog i istorija zakazivanja, a vaši budući termini se oslobađaju.</p>
+    </div>
+    <a href="Account/Manage/DeletePersonalData" class="btn btn-outline-danger">Obriši nalog</a>
+</div>
+
+@code {
+    [CascadingParameter]
+    private HttpContext HttpContext { get; set; } = default!;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _ = await UserAccessor.GetRequiredUserAsync(HttpContext);
+    }
+}

@@ -1,0 +1,212 @@
+@page "/zakazi"
+
+@using System.Security.Claims
+@using KozmetickiSalon.Data
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+
+@attribute [Authorize(Roles = "Klijent")]
+
+@inject ApplicationDbContext Db
+@inject ZakazivanjeServis Servis
+@inject NavigationManager Navigation
+
+<PageTitle>Zakaži termin</PageTitle>
+
+<header class="naslov-strane">
+    <p class="nadnaslov">Zakazivanje</p>
+    <h1>@(prikaziPotvrdu ? "Proverite i potvrdite" : "Zakaži termin")</h1>
+    <p class="naslov-strane-opis">
+        @(prikaziPotvrdu
+            ? "Još jedan klik i termin je vaš."
+            : "Izaberite tretman, pa slobodan termin koji vam odgovara.")
+    </p>
+</header>
+
+@if (greska is not null)
+{
+    <div class="alert alert-danger" role="alert">@greska</div>
+}
+
+@if (prikaziPotvrdu)
+{
+    <div class="potvrda">
+        @if (izabranaUsluga is not null && izabraniTermin is not null)
+        {
+            <div class="potvrda-datum" aria-hidden="true">
+                <span class="potvrda-dan">@izabraniTermin.Datum.Day</span>
+                <span class="potvrda-mesec">@Formatiranje.KratakMesec(izabraniTermin.Datum)</span>
+            </div>
+            <dl class="potvrda-detalji">
+                <div><dt>Usluga</dt><dd>@izabranaUsluga.Naziv</dd></div>
+                <div><dt>Datum</dt><dd>@Formatiranje.DanIDatum(izabraniTermin.Datum)</dd></div>
+                <div><dt>Vreme</dt><dd>@Formatiranje.Vreme(izabraniTermin.VremePocetka)</dd></div>
+                <div><dt>Cena</dt><dd class="potvrda-cena">@Formatiranje.Cena(izabranaUsluga.Cena)</dd></div>
+            </dl>
+        }
+
+        <form method="post" @formname="potvrdi-zakazivanje" @onsubmit="Potvrdi" class="potvrda-akcije">
+            <AntiforgeryToken />
+            <button type="submit" class="btn btn-zakazi btn-lg">Potvrdi zakazivanje</button>
+            <a href="@($"/zakazi?uslugaId={UslugaId}")" class="btn btn-outline-secondary">Promeni izbor</a>
+        </form>
+    </div>
+}
+else if (usluge.Count == 0)
+{
+    <div class="prazno-stanje">
+        <p class="prazno-stanje-naslov">Trenutno nema usluga u cenovniku.</p>
+        <p>Zakazivanje će biti moguće čim salon doda usluge.</p>
+    </div>
+}
+else if (termini.Count == 0)
+{
+    <div class="prazno-stanje">
+        <p class="prazno-stanje-naslov">Trenutno nema slobodnih termina.</p>
+        <p>Pokušajte ponovo kasnije, novi termini se redovno dodaju.</p>
+        <a href="/usluge" class="btn btn-outline-primary">Pogledaj cenovnik</a>
+    </div>
+}
+else
+{
+    <form method="get" action="/zakazi" class="zakazivanje">
+        <section class="korak" aria-labelledby="korak-1">
+            <h2 id="korak-1" class="korak-naslov"><span class="korak-broj">1</span> Izaberite uslugu</h2>
+            <div class="izbor-mreza">
+                @foreach (var usluga in usluge)
+                {
+                    <label class="izbor-kartica" @key="usluga.UslugaId">
+                        <input type="radio" name="uslugaId" value="@usluga.UslugaId" required
+                               checked="@(usluga.UslugaId == UslugaId)" />
+                        <span class="izbor-naziv">@usluga.Naziv</span>
+                        <span class="izbor-cena">@Formatiranje.Cena(usluga.Cena)</span>
+                    </label>
+                }
+            </div>
+        </section>
+
+        <section class="korak" aria-labelledby="korak-2">
+            <h2 id="korak-2" class="korak-naslov"><span class="korak-broj">2</span> Izaberite termin</h2>
+            <p class="korak-opis">Slobodnih termina: @termini.Count. Prikazani su samo termini koji još nisu zauzeti.</p>
+
+            <div class="dani">
+                @foreach (var dan in termini.GroupBy(t => t.Datum))
+                {
+                    <fieldset class="dan" @key="dan.Key">
+                        <legend class="dan-naslov">
+                            <span class="dan-broj">@dan.Key.Day</span>
+                            <span>
+                                <span class="dan-ime">@dan.Key.ToString("dddd", Formatiranje.Srpski)</span>
+                                <span class="dan-mesec">@dan.Key.ToString("d. MMMM", Formatiranje.Srpski)</span>
+                            </span>
+                        </legend>
+                        <div class="vremena">
+                            @foreach (var termin in dan)
+                            {
+                                <label class="vreme-cip" @key="termin.TerminId">
+                                    <input type="radio" name="terminId" value="@termin.TerminId" required
+                                           checked="@(termin.TerminId == TerminId)" />
+                                    <span>@Formatiranje.Vreme(termin.VremePocetka)</span>
+                                </label>
+                            }
+                        </div>
+                    </fieldset>
+                }
+            </div>
+        </section>
+
+        <div class="zakazivanje-dno">
+            <button type="submit" class="btn btn-zakazi btn-lg">Dalje</button>
+        </div>
+    </form>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "uslugaId")]
+    private int? UslugaId { get; set; }
+
+    [SupplyParameterFromQuery(Name = "terminId")]
+    private int? TerminId { get; set; }
+
+    [CascadingParameter]
+    private Task<AuthenticationState>? AuthState { get; set; }
+
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private List<Usluga> usluge = new();
+    private List<Termin> termini = new();
+    private Usluga? izabranaUsluga;
+    private Termin? izabraniTermin;
+    private string? greska;
+    private bool prikaziPotvrdu;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        await UcitajAsync();
+
+        // Pri slanju forma za potvrdu mora da postoji na stranici čak i ako je
+        // termin u međuvremenu zauzet; servis tada vraća razumljivu poruku.
+        var jeSlanje = HttpContext is not null && HttpMethods.IsPost(HttpContext.Request.Method);
+        if (jeSlanje)
+        {
+            prikaziPotvrdu = true;
+            return;
+        }
+
+        prikaziPotvrdu = izabranaUsluga is not null && izabraniTermin is not null;
+
+        if (TerminId is not null && izabraniTermin is null && termini.Count > 0)
+        {
+            greska = "Izabrani termin više nije slobodan. Izaberite drugi termin.";
+        }
+        else if (UslugaId is not null && TerminId is not null && izabranaUsluga is null)
+        {
+            greska = "Izabrana usluga više ne postoji. Izaberite drugu uslugu.";
+        }
+    }
+
+    private async Task UcitajAsync()
+    {
+        usluge = await Db.Usluge.AsNoTracking().OrderBy(u => u.Naziv).ToListAsync();
+        termini = await Servis.SlobodniTerminiAsync(DateTime.Now);
+
+        izabranaUsluga = usluge.Find(u => u.UslugaId == UslugaId);
+        izabraniTermin = termini.Find(t => t.TerminId == TerminId);
+    }
+
+    private async Task Potvrdi()
+    {
+        if (UslugaId is not int uslugaId || TerminId is not int terminId)
+        {
+            greska = "Izaberite uslugu i termin.";
+            prikaziPotvrdu = false;
+            return;
+        }
+
+        var korisnikId = await KorisnikIdAsync();
+        var rezultat = await Servis.ZakaziAsync(korisnikId, uslugaId, terminId, DateTime.Now);
+
+        if (!rezultat.Uspeh)
+        {
+            greska = rezultat.Poruka;
+            await UcitajAsync();
+            izabraniTermin = null;
+            prikaziPotvrdu = false;
+            return;
+        }
+
+        Navigation.NavigateTo("/moja-zakazivanja?poruka=zakazano");
+    }
+
+    private async Task<string> KorisnikIdAsync()
+    {
+        if (AuthState is null)
+        {
+            return string.Empty;
+        }
+
+        var stanje = await AuthState;
+        return stanje.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? string.Empty;
+    }
+}

@@ -1,0 +1,15 @@
+@using KozmetickiSalon.Data
+
+@if (Status == StatusZakazivanja.Aktivno)
+{
+    <span class="badge status-aktivno">Aktivno</span>
+}
+else
+{
+    <span class="badge status-otkazano">Otkazano</span>
+}
+
+@code {
+    [Parameter, EditorRequired]
+    public StatusZakazivanja Status { get; set; }
+}

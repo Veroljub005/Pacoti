@@ -1,0 +1,105 @@
+@page "/admin/usluge/{Id:int}/obrisi"
+
+@using KozmetickiSalon.Data
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.Data.SqlClient
+@using Microsoft.EntityFrameworkCore
+
+@attribute [Authorize(Roles = "Administrator")]
+
+@inject ApplicationDbContext Db
+@inject NavigationManager Navigation
+
+<PageTitle>Brisanje usluge</PageTitle>
+
+<header class="naslov-strane">
+    <p class="nadnaslov">Administracija · Usluge</p>
+    <h1>Brisanje usluge</h1>
+</header>
+
+@if (naziv is null && !jeSlanje)
+{
+    <div class="prazno-stanje">
+        <p class="prazno-stanje-naslov">Usluga ne postoji.</p>
+        <a href="/usluge" class="btn btn-outline-primary">Nazad na cenovnik</a>
+    </div>
+}
+else if (koristiSe && !jeSlanje)
+{
+    <div class="alert alert-warning" role="alert">
+        Usluga <strong>@naziv</strong> ne može da se obriše jer postoje zakazivanja
+        za nju. Istorija zakazivanja mora da ostane sačuvana.
+    </div>
+    <a href="/usluge" class="btn btn-outline-secondary">Nazad na cenovnik</a>
+}
+else
+{
+    <form method="post" @formname="obrisi-uslugu" @onsubmit="Obrisi" class="forma-kartica">
+        <AntiforgeryToken />
+        <p class="mb-1">Da li želiš da obrišeš uslugu?</p>
+        <p class="potvrda-naslov">@naziv</p>
+        <p class="text-body-secondary">Usluga će nestati iz cenovnika. Ovo ne može da se poništi.</p>
+        <div class="forma-akcije">
+            <button type="submit" class="btn btn-danger">Obriši uslugu</button>
+            <a href="/usluge" class="btn btn-outline-secondary">Odustani</a>
+        </div>
+    </form>
+}
+
+@code {
+    [Parameter]
+    public int Id { get; set; }
+
+    [CascadingParameter]
+    private HttpContext? HttpContext { get; set; }
+
+    private string? naziv;
+    private bool koristiSe;
+
+    // Pri slanju forma mora da postoji na stranici; provera se ponavlja u Obrisi.
+    private bool jeSlanje;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        jeSlanje = HttpContext is not null && HttpMethods.IsPost(HttpContext.Request.Method);
+
+        naziv = await Db.Usluge
+            .Where(u => u.UslugaId == Id)
+            .Select(u => u.Naziv)
+            .SingleOrDefaultAsync();
+
+        koristiSe = await Db.Zakazivanja.AnyAsync(z => z.UslugaId == Id);
+    }
+
+    private async Task Obrisi()
+    {
+        jeSlanje = false;
+
+        if (koristiSe)
+        {
+            return;
+        }
+
+        var usluga = await Db.Usluge.FindAsync(Id);
+
+        if (usluga is not null)
+        {
+            Db.Usluge.Remove(usluga);
+
+            try
+            {
+                await Db.SaveChangesAsync();
+            }
+            catch (DbUpdateException ex)
+                when (ex.InnerException is SqlException { Number: 547 })
+            {
+                // Zakazivanje je napravljeno u međuvremenu; strani ključ čuva istoriju.
+                Db.Entry(usluga).State = EntityState.Unchanged;
+                koristiSe = true;
+                return;
+            }
+        }
+
+        Navigation.NavigateTo("/usluge");
+    }
+}

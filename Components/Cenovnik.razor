@@ -1,0 +1,101 @@
+@page "/usluge"
+
+@using KozmetickiSalon.Data
+@using Microsoft.AspNetCore.Components.Authorization
+@using Microsoft.EntityFrameworkCore
+
+@inject ApplicationDbContext Db
+
+<PageTitle>Usluge i cenovnik</PageTitle>
+
+<header class="naslov-strane">
+    <p class="nadnaslov">Cenovnik</p>
+    <h1>Usluge salona</h1>
+    <p class="naslov-strane-opis">Izaberite tretman i zakažite slobodan termin. Sve cene su u dinarima.</p>
+</header>
+
+<div class="alatna-traka">
+    <form method="get" action="/usluge" class="pretraga" role="search">
+        <label for="pretraga" class="visually-hidden">Pretraži usluge po nazivu</label>
+        <input id="pretraga" name="q" value="@Pretraga" type="search"
+               class="form-control" placeholder="Pretraži usluge, npr. manikir" />
+        <button type="submit" class="btn btn-primary">Pretraži</button>
+    </form>
+
+    <AuthorizeView Roles="Administrator">
+        <a href="/admin/usluge/dodaj" class="btn btn-outline-primary">+ Dodaj uslugu</a>
+    </AuthorizeView>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(Pretraga))
+{
+    <p class="rezultat-pretrage">
+        @(usluge.Count == 1 ? "Pronađena je 1 usluga" : $"Pronađeno usluga: {usluge.Count}")
+        za „@Pretraga.Trim()“. <a href="/usluge">Prikaži sve</a>
+    </p>
+}
+
+@if (usluge.Count == 0)
+{
+    <div class="prazno-stanje">
+        <p class="prazno-stanje-naslov">
+            @(string.IsNullOrWhiteSpace(Pretraga) ? "Cenovnik je trenutno prazan." : "Nema usluga koje odgovaraju pretrazi.")
+        </p>
+        <p>Pokušajte sa drugim nazivom ili pogledajte kompletnu ponudu.</p>
+    </div>
+}
+else
+{
+    <div class="usluge-mreza">
+        @foreach (var usluga in usluge)
+        {
+            <article class="usluga-kartica" @key="usluga.UslugaId">
+                <div class="usluga-monogram" aria-hidden="true">@Monogram(usluga.Naziv)</div>
+                <h2 class="usluga-naziv">@usluga.Naziv</h2>
+                <p class="usluga-cena">
+                    @Formatiranje.Iznos(usluga.Cena) <span>RSD</span>
+                </p>
+
+                <div class="usluga-akcije">
+                    <AuthorizeView Roles="Administrator">
+                        <Authorized>
+                            <a href="@($"/admin/usluge/{usluga.UslugaId}/izmeni")"
+                               class="btn btn-sm btn-outline-primary">Izmeni</a>
+                            <a href="@($"/admin/usluge/{usluga.UslugaId}/obrisi")"
+                               class="btn btn-sm btn-outline-danger">Obriši</a>
+                        </Authorized>
+                        <NotAuthorized>
+                            <a href="@($"/zakazi?uslugaId={usluga.UslugaId}")"
+                               class="btn btn-zakazi w-100">Zakaži</a>
+                        </NotAuthorized>
+                    </AuthorizeView>
+                </div>
+            </article>
+        }
+    </div>
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "q")]
+    private string? Pretraga { get; set; }
+
+    private List<Usluga> usluge = new();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        var upit = Db.Usluge.AsNoTracking();
+        var pojam = Pretraga?.Trim();
+
+        if (!string.IsNullOrEmpty(pojam))
+        {
+            upit = upit.Where(u => u.Naziv.Contains(pojam));
+        }
+
+        usluge = await upit
+            .OrderBy(u => u.Naziv)
+            .ToListAsync();
+    }
+
+    private static string Monogram(string naziv) =>
+        string.IsNullOrWhiteSpace(naziv) ? "•" : naziv.Trim()[..1].ToUpper(Formatiranje.Srpski);
+}
